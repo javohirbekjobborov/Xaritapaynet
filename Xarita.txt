@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>АЗС ва АГНКС — Локatsiyalar xaritasi</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'IBM Plex Sans', sans-serif; background: #0d1117; color: #e6edf3; height: 100vh; display: flex; flex-direction: column; }
+
+  #header {
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    z-index: 1000;
+  }
+  #header h1 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    font-weight: 600;
+    color: #58a6ff;
+    letter-spacing: 0.5px;
+  }
+  #header .subtitle {
+    font-size: 12px;
+    color: #8b949e;
+    margin-top: 2px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .legend-bar {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #8b949e;
+  }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+  }
+
+  #controls {
+    background: #161b22;
+    border-bottom: 1px solid #21262d;
+    padding: 8px 20px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .btn {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    padding: 5px 12px;
+    border: 1px solid #30363d;
+    border-radius: 4px;
+    cursor: pointer;
+    background: #21262d;
+    color: #c9d1d9;
+    transition: all 0.15s;
+  }
+  .btn:hover { background: #30363d; border-color: #58a6ff; color: #58a6ff; }
+  .btn.active { background: #1f4494; border-color: #58a6ff; color: #58a6ff; }
+  .btn-danger.active { background: #3d1a1a; border-color: #f85149; color: #f85149; }
+
+  #map { flex: 1; }
+
+  /* Custom marker styles */
+  .custom-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 9px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    transition: transform 0.15s;
+    white-space: nowrap;
+  }
+  .marker-azs {
+    background: #1f4494;
+    border: 2px solid #58a6ff;
+    color: #e6edf3;
+    width: 34px; height: 34px;
+  }
+  .marker-agnks {
+    background: #3d2600;
+    border: 2px solid #e3b341;
+    color: #e6edf3;
+    width: 34px; height: 34px;
+  }
+  .marker-azs:hover, .marker-agnks:hover { transform: scale(1.2); }
+
+  /* Info panel */
+  #info-panel {
+    position: absolute;
+    top: 130px;
+    right: 16px;
+    width: 240px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    z-index: 999;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    display: none;
+  }
+  #info-panel .panel-header {
+    background: #21262d;
+    padding: 10px 14px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #info-panel .panel-header .close-btn {
+    cursor: pointer;
+    color: #8b949e;
+    font-size: 16px;
+    line-height: 1;
+  }
+  #info-panel .close-btn:hover { color: #f85149; }
+  #info-panel .panel-body { padding: 12px 14px; }
+  #info-panel .panel-body .row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    padding: 4px 0;
+    border-bottom: 1px solid #21262d;
+  }
+  #info-panel .panel-body .row:last-child { border-bottom: none; }
+  #info-panel .panel-body .row .label { color: #8b949e; }
+  #info-panel .panel-body .row .value { color: #e6edf3; font-family: 'IBM Plex Mono', monospace; text-align: right; font-size: 10px; }
+  #info-panel .nearest-list { margin-top: 8px; }
+  #info-panel .nearest-list h4 { font-size: 10px; color: #8b949e; margin-bottom: 6px; font-weight: 400; }
+  #info-panel .nearest-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    font-size: 11px;
+  }
+  #info-panel .nearest-item .n-code { color: #58a6ff; font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+  #info-panel .nearest-item .n-dist { color: #3fb950; font-family: 'IBM Plex Mono', monospace; }
+
+  /* Stats footer */
+  #stats {
+    background: #161b22;
+    border-top: 1px solid #21262d;
+    padding: 6px 20px;
+    display: flex;
+    gap: 20px;
+    font-size: 11px;
+    color: #8b949e;
+    font-family: 'IBM Plex Mono', monospace;
+    flex-shrink: 0;
+  }
+  #stats span { color: #e6edf3; }
+
+  .leaflet-container { background: #1c2128 !important; }
+  .leaflet-popup-content-wrapper {
+    background: #161b22 !important;
+    border: 1px solid #30363d !important;
+    border-radius: 6px !important;
+    color: #e6edf3 !important;
+    font-family: 'IBM Plex Sans', sans-serif !important;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5) !important;
+  }
+  .leaflet-popup-tip { background: #161b22 !important; }
+  .leaflet-popup-content { margin: 12px 14px !important; font-size: 12px !important; min-width: 180px; }
+  .popup-code { font-family: 'IBM Plex Mono', monospace; font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .popup-code.azs { color: #58a6ff; }
+  .popup-code.agnks { color: #e3b341; }
+  .popup-name { color: #8b949e; font-size: 11px; margin-bottom: 8px; }
+  .popup-addr { font-size: 10px; color: #6e7681; margin-bottom: 8px; line-height: 1.5; }
+  .popup-nearest { font-size: 10px; color: #8b949e; }
+  .popup-nearest b { color: #3fb950; font-family: 'IBM Plex Mono', monospace; }
+  .popup-link a {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 10px;
+    color: #58a6ff;
+    text-decoration: none;
+    border: 1px solid #30363d;
+    padding: 3px 8px;
+    border-radius: 3px;
+  }
+  .popup-link a:hover { background: #21262d; }
+  .leaflet-control-zoom { border: 1px solid #30363d !important; }
+  .leaflet-control-zoom a { background: #21262d !important; color: #c9d1d9 !important; border-color: #30363d !important; }
+  .leaflet-control-zoom a:hover { background: #30363d !important; }
+  .leaflet-control-attribution { background: #161b22 !important; color: #6e7681 !important; font-size: 9px !important; }
+  .leaflet-control-attribution a { color: #58a6ff !important; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div>
+    <h1>АЗС · АГНКС — Lokatsiyalar Xaritasi</h1>
+    <div class="subtitle">Ro'yxat bo'yicha barcha obyektlar · Eng yaqin masofalar</div>
+  </div>
+  <div class="legend-bar">
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#58a6ff;border:2px solid #1f4494"></div>
+      АЗС (19 ta)
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#e3b341;border:2px solid #3d2600"></div>
+      АГНКС (10 ta)
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  <button class="btn active" id="btn-all" onclick="filterMarkers('all')">Hammasi</button>
+  <button class="btn" id="btn-azs" onclick="filterMarkers('azs')">Faqat АЗС</button>
+  <button class="btn" id="btn-agnks" onclick="filterMarkers('agnks')">Faqat АГНКС</button>
+  <button class="btn" id="btn-lines" onclick="toggleLines()">Masofa chiziqlari: ON</button>
+  <button class="btn" onclick="map.fitBounds(allBounds)">↺ Barchani ko'rsat</button>
+  <button class="btn" onclick="map.fitBounds(azsBounds)">Farg'ona vodiysi</button>
+  <button class="btn" onclick="map.fitBounds(agnksBounds)">Buxoro/Qashqadaryo</button>
+</div>
+
+<div id="map"></div>
+
+<div id="info-panel">
+  <div class="panel-header">
+    <span id="panel-title">—</span>
+    <span class="close-btn" onclick="document.getElementById('info-panel').style.display='none'">✕</span>
+  </div>
+  <div class="panel-body" id="panel-body"></div>
+</div>
+
+<div id="stats">
+  Jami: <span>29 ta obyekt</span> &nbsp;|&nbsp;
+  АЗС: <span>19</span> &nbsp;|&nbsp;
+  АГНКС: <span>10</span> &nbsp;|&nbsp;
+  Farg'ona vodiysi zonasi: <span>19 та АЗС</span> &nbsp;|&nbsp;
+  Buxoro/Qashqadaryo: <span>10 ta АГНКС</span>
+</div>
+
+<script>
+const AZS = [
+  { code:'N1', name:'АЗС ПАП',           lat:40.868824, lng:71.119685, addr:'Наманган вилояти, Поп тумани, "Чинор" МФЙ',      link:'https://yandex.uz/maps/-/CHfw64pa' },
+  { code:'T1', name:'АЗС Бустанлик',     lat:41.571948, lng:69.810201, addr:'Тошкент вилояти, Бўстонлиқ тумани, "Газалкент" МФЙ', link:'https://yandex.uz/maps/-/CHf15B4R' },
+  { code:'F1', name:'АЗС Фергана',       lat:40.341944, lng:71.768889, addr:'Фарғона вилояти, Фарғона шаҳри, "Урмончилар" МФЙ', link:'https://yandex.uz/maps/-/CHf15C4g' },
+  { code:'N2', name:'АЗС Чуст',          lat:40.982506, lng:71.242648, addr:'Наманган вилояти, Чуст тумани, "Навбаҳор" МФЙ',    link:'https://yandex.uz/maps/-/CHf96Y9I' },
+  { code:'N3', name:'АЗС Косонсой',      lat:41.215628, lng:71.529365, addr:'Наманган вилояти, Косонсой тумани, "Тақаранг" МФЙ', link:'https://yandex.uz/maps/-/CHf96O6w' },
+  { code:'A1', name:'АЗС Хўжаобод',      lat:40.704201, lng:72.478612, addr:'Андижон вилояти, Хўжаобод тумани, "Ҳидирша" МФЙ', link:'https://yandex.uz/maps/-/CHf96XzV' },
+  { code:'Y1', name:'АЗС Яйпан',         lat:40.366282, lng:70.809645, addr:'Ўзбекистон тумани, Яйпан шаҳри, "А.Жомий" МФЙ',  link:'https://yandex.uz/maps/-/CHf9b4oE' },
+  { code:'A2', name:'АЗС Андижон',       lat:40.713590, lng:72.300451, addr:'Андижон вилояти, Андижон тумани',                 link:'https://yandex.uz/maps/-/CHf9fU2N' },
+  { code:'A3', name:'АЗС Паxtaобод',     lat:40.960110, lng:72.325100, addr:'Андижон вилояти, Паxтаобод тумани, "Ҳаётбахш" МФЙ', link:'https://yandex.uz/maps/-/CHf9fK1U' },
+  { code:'F2', name:'АЗС Ёзёвон',        lat:40.647584, lng:71.708609, addr:'Фарғона вилояти, Ёзёвон тумани, "Тошҳовуз" МФЙ', link:'https://yandex.uz/maps/-/CHf9jBzu' },
+  { code:'N4', name:'АЗС Туракурғон',    lat:40.981992, lng:71.471583, addr:'Наманган вилояти, Туракурғон тумани, "Чуст кўприк" МФЙ', link:'https://yandex.uz/maps/-/CHf9nMYH' },
+  { code:'N5', name:'АЗС Наманган',      lat:40.964148, lng:71.649822, addr:'Наманган вилояти, Наманган тумани, "Кўкон қишлоғи" МФЙ', link:'https://yandex.uz/maps/-/CHf9nVPI' },
+  { code:'T2', name:'АЗС Бектемир',      lat:41.246163, lng:69.348025, addr:'Тошкент шаҳри, Бектемир тумани, "Нурафшон" МФЙ', link:'https://yandex.uz/maps/-/CHf9rBPC' },
+  { code:'N6', name:'АЗС Уйчи',          lat:41.051364, lng:71.886428, addr:'Наманган вилояти, Уйчи тумани, "Боягон" МФЙ',    link:'https://yandex.uz/maps/-/CHf9rPoL' },
+  { code:'T3', name:'АЗС Охангарон',     lat:40.898525, lng:69.677305, addr:'Тошкент вилояти, Оҳангарон тумани, "Унгут" МФЙ', link:'https://yandex.ru/navi?whatshere%5Bzoom%5D=18&whatshere%5Bpoint%5D=69.677913,40.898731' },
+  { code:'A4', name:'АЗС Болиқчи',       lat:40.878097, lng:71.936427, addr:'Андижон вилояти, Болиқчи тумани, "Қиёли" МФЙ',  link:'https://yandex.ru/navi?whatshere%5Bzoom%5D=18&whatshere%5Bpoint%5D=71.936432,40.878055' },
+  { code:'T4', name:'АЗС Чиноз М39',     lat:40.985233, lng:68.799034, addr:'Тошкент вилояти, Чиноз тумани, "Сутчилар" МФЙ', link:'https://yandex.ru/navi?whatshere%5Bzoom%5D=17&whatshere%5Bpoint%5D=68.799401,40.985117' },
+  { code:'F3', name:'АЗС Олтиариқ',      lat:40.355708, lng:71.497668, addr:'Фарғона вилояти, Олтиариқ тумани, "Шарқ" МФЙ',  link:'https://yandex.ru/navi/org/28960707936' },
+  { code:'F4', name:'АЗС Риштон',        lat:40.408962, lng:71.248455, addr:'Фарғона вилояти, Риштон тумани, "Бустон" МФЙ',  link:'https://yandex.ru/navi?whatshere%5Bzoom%5D=17&whatshere%5Bpoint%5D=71.248204,40.408899' },
+];
+
+const AGNKS = [
+  { code:'АГ-1',  name:'АГНКС Қорақул',          lat:39.540000, lng:63.889722, addr:'Бухоро вилояти, Қорақул тумани, "Қоракул" МФЙ',      link:'https://yandex.uz/maps/-/CHfo7NkI' },
+  { code:'АГ-2',  name:'АГНКС Қоровулбозор',      lat:39.504252, lng:64.817781, addr:'Бухоро вилояти, Қоровулбозор тумани, "Чолқувор" МФЙ', link:'https://yandex.uz/maps/-/CHfo78zu' },
+  { code:'АГ-3',  name:'Тошли Мультимодал',        lat:39.027178, lng:66.014413, addr:'Қашқадарё вилояти, Кўкдала тумани, "Чорводор" МФЙ',  link:'https://yandex.uz/maps/-/CHfsAJ1v' },
+  { code:'АГ-4',  name:'Ғузор Мультимодал',        lat:38.671798, lng:66.061374, addr:'Қашқадарё вилояти, Ғузор тумани, "Дултали" МФЙ',     link:'https://yandex.uz/maps/-/CHfsAKyI' },
+  { code:'АГ-5',  name:'АГНКС Косон Вокзал',       lat:39.060118, lng:65.583870, addr:'Қашқадарё вилояти, Косон тумани, "Дўстлик" МФЙ',     link:'https://yandex.uz/maps/-/CHfsADYq' },
+  { code:'АГ-6',  name:'АГНКС Косон Майманок',     lat:39.031491, lng:65.528414, addr:'Қашқадарё вилояти, Косон тумани, Беруний массиви',   link:'https://yandex.uz/maps/-/CHfsAXNL' },
+  { code:'АГ-7',  name:'АГНКС Каган',              lat:39.734806, lng:64.577399, addr:'Бухоро вилояти, Каган шаҳри, "Хўжабарги" МФЙ',       link:'https://yandex.uz/maps/-/CHfsf-ky' },
+  { code:'АГ-8',  name:'АГНКС Мирмирон',           lat:38.908411, lng:65.860155, addr:'Қашқадарё вилояти, Карши тумани, "Қиройит" МФЙ',     link:'https://yandex.uz/maps/-/CHfwnULU' },
+  { code:'АГ-9',  name:'АГНКС Газли',              lat:40.137336, lng:63.480692, addr:'Бухоро вилояти, Газли шаҳри',                        link:'https://yandex.uz/maps/-/CHfwyJ~r' },
+  { code:'АГ-10', name:'АГНКС Аккуль',             lat:38.380355, lng:66.473830, addr:'Қашқадарё вилояти, Деҳқонобод тумани',               link:'https://yandex.uz/maps/-/CHviJK5o' },
+];
+
+function haversine(lat1,lng1,lat2,lng2){
+  const R=6371, d2r=Math.PI/180;
+  const dlat=(lat2-lat1)*d2r, dlng=(lng2-lng1)*d2r;
+  const a=Math.sin(dlat/2)**2+Math.cos(lat1*d2r)*Math.cos(lat2*d2r)*Math.sin(dlng/2)**2;
+  return +(R*2*Math.asin(Math.sqrt(a))).toFixed(1);
+}
+
+// Compute nearest neighbors for each point within its group
+function computeNearest(arr, n=3){
+  return arr.map((p,i)=>{
+    const dists = arr.filter((_,j)=>j!==i).map(q=>({
+      code:q.code, name:q.name, dist:haversine(p.lat,p.lng,q.lat,q.lng)
+    }));
+    dists.sort((a,b)=>a.dist-b.dist);
+    return {...p, nearest:dists.slice(0,n)};
+  });
+}
+
+const azsData   = computeNearest(AZS);
+const agnksData = computeNearest(AGNKS);
+
+// Init map
+const map = L.map('map', { zoomControl:true, attributionControl:true });
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution:'&copy; OpenStreetMap &copy; CARTO',
+  maxZoom:19
+}).addTo(map);
+
+function makeIcon(type, code){
+  return L.divIcon({
+    html:`<div class="custom-marker marker-${type}">${code}</div>`,
+    className:'', iconSize:[34,34], iconAnchor:[17,17], popupAnchor:[0,-20]
+  });
+}
+
+function popupHtml(p, type){
+  const cls = type==='azs' ? 'azs' : 'agnks';
+  const nearestHtml = p.nearest.map(n=>
+    `<div class="nearest-item"><span class="n-code">${n.code}</span><span>${n.name.replace('АЗС ','').replace('АГНКС ','')}</span><span class="n-dist">${n.dist} km</span></div>`
+  ).join('');
+  return `
+    <div class="popup-code ${cls}">${p.code}</div>
+    <div class="popup-name">${p.name}</div>
+    <div class="popup-addr">${p.addr}</div>
+    <div class="popup-nearest">
+      <b>Eng yaqin obyektlar:</b><br>
+      <div style="margin-top:4px">${nearestHtml}</div>
+    </div>
+    <div class="popup-link"><a href="${p.link}" target="_blank">🗺 Yandex Xaritada ochish</a></div>
+  `;
+}
+
+const azsMarkers   = [];
+const agnksMarkers = [];
+const distLines    = [];
+
+// Draw nearest-neighbor lines
+function drawLines(dataArr, color){
+  const drawn = new Set();
+  dataArr.forEach(p=>{
+    if(p.nearest[0]){
+      const key = [p.code, p.nearest[0].code].sort().join('-');
+      if(!drawn.has(key)){
+        drawn.add(key);
+        const neighbor = dataArr.find(q=>q.code===p.nearest[0].code);
+        if(neighbor){
+          const mid = [(p.lat+neighbor.lat)/2, (p.lng+neighbor.lng)/2];
+          const line = L.polyline([[p.lat,p.lng],[neighbor.lat,neighbor.lng]], {
+            color, weight:1.5, opacity:0.5, dashArray:'4,6'
+          });
+          const lbl = L.marker(mid, {
+            icon: L.divIcon({
+              html:`<div style="background:rgba(13,17,23,0.85);border:1px solid ${color};color:${color};font-family:'IBM Plex Mono',monospace;font-size:9px;padding:2px 5px;border-radius:3px;white-space:nowrap;">${p.nearest[0].dist} km</div>`,
+              className:'', iconAnchor:[20,10]
+            })
+          });
+          distLines.push({line, lbl});
+        }
+      }
+    }
+  });
+}
+
+drawLines(azsData,   '#3d6bcc');
+drawLines(agnksData, '#b8912a');
+
+let linesVisible = true;
+
+function toggleLines(){
+  linesVisible = !linesVisible;
+  const btn = document.getElementById('btn-lines');
+  distLines.forEach(({line,lbl})=>{
+    if(linesVisible){ line.addTo(map); lbl.addTo(map); }
+    else { map.removeLayer(line); map.removeLayer(lbl); }
+  });
+  btn.textContent = `Masofa chiziqlari: ${linesVisible?'ON':'OFF'}`;
+  btn.classList.toggle('active', linesVisible);
+}
+
+// Add markers
+azsData.forEach(p=>{
+  const m = L.marker([p.lat,p.lng], {icon:makeIcon('azs',p.code)})
+    .bindPopup(popupHtml(p,'azs'), {maxWidth:260});
+  azsMarkers.push(m);
+});
+agnksData.forEach(p=>{
+  const m = L.marker([p.lat,p.lng], {icon:makeIcon('agnks',p.code)})
+    .bindPopup(popupHtml(p,'agnks'), {maxWidth:260});
+  agnksMarkers.push(m);
+});
+
+// Add everything to map initially
+azsMarkers.forEach(m=>m.addTo(map));
+agnksMarkers.forEach(m=>m.addTo(map));
+distLines.forEach(({line,lbl})=>{ line.addTo(map); lbl.addTo(map); });
+
+// Bounds
+const allPoints   = [...azsData, ...agnksData].map(p=>[p.lat,p.lng]);
+const azsPoints   = azsData.map(p=>[p.lat,p.lng]);
+const agnksPoints = agnksData.map(p=>[p.lat,p.lng]);
+const allBounds   = L.latLngBounds(allPoints);
+const azsBounds   = L.latLngBounds(azsPoints);
+const agnksBounds = L.latLngBounds(agnksPoints);
+
+map.fitBounds(allBounds, {padding:[30,30]});
+
+function filterMarkers(type){
+  ['btn-all','btn-azs','btn-agnks'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById('btn-'+type).classList.add('active');
+
+  if(type==='all'){
+    azsMarkers.forEach(m=>m.addTo(map));
+    agnksMarkers.forEach(m=>m.addTo(map));
+    map.fitBounds(allBounds, {padding:[30,30]});
+  } else if(type==='azs'){
+    azsMarkers.forEach(m=>m.addTo(map));
+    agnksMarkers.forEach(m=>map.removeLayer(m));
+    map.fitBounds(azsBounds, {padding:[40,40]});
+  } else {
+    agnksMarkers.forEach(m=>m.addTo(map));
+    azsMarkers.forEach(m=>map.removeLayer(m));
+    map.fitBounds(agnksBounds, {padding:[40,40]});
+  }
+}
+</script>
+</body>
+</html>
